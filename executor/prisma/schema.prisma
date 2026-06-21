@@ -1,0 +1,83 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TaskStatus {
+  ACTIVE
+  PAUSED
+  COMPLETED
+  FAILED
+}
+
+enum ExecutionStatus {
+  PENDING
+  RUNNING
+  SUCCESS
+  FAILED
+  TIMEOUT
+  CANCELLED
+}
+
+model Task {
+  id                  String              @id @default(cuid())
+  name                String
+  description         String?
+  cronExpression      String
+  command             String
+  args                Json?
+  timeout             Int                 @default(30000)
+  maxRetries          Int                 @default(3)
+  status              TaskStatus          @default(ACTIVE)
+  lastRunAt           DateTime?
+  nextRunAt           DateTime?
+  lastExecutionId     String?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  executions          TaskExecution[]
+  dependsOn           TaskDependency[]    @relation("TaskDependencies")
+  dependents          TaskDependency[]    @relation("TaskDependents")
+
+  @@index([status])
+  @@index([nextRunAt])
+}
+
+model TaskDependency {
+  id              String   @id @default(cuid())
+  taskId          String
+  dependsOnTaskId String
+  task            Task     @relation("TaskDependencies", fields: [taskId], references: [id], onDelete: Cascade)
+  dependsOnTask   Task     @relation("TaskDependents", fields: [dependsOnTaskId], references: [id], onDelete: Cascade)
+  createdAt       DateTime @default(now())
+
+  @@unique([taskId, dependsOnTaskId])
+  @@index([taskId])
+  @@index([dependsOnTaskId])
+}
+
+model TaskExecution {
+  id          String            @id @default(cuid())
+  taskId      String
+  task        Task              @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  status      ExecutionStatus   @default(PENDING)
+  startedAt   DateTime?
+  endedAt     DateTime?
+  duration    Int?
+  exitCode    Int?
+  error       String?
+  logs        Json?
+  retryCount  Int               @default(0)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@index([taskId])
+  @@index([status])
+  @@index([createdAt])
+}
